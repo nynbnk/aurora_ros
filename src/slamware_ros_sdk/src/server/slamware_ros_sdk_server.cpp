@@ -5,7 +5,7 @@
 #include <cmath>
 #include <memory>
 #include <sstream>
-#include <cv_bridge/cv_bridge.h>
+#include <cv_bridge/cv_bridge.hpp>
 
 namespace slamware_ros_sdk {
 

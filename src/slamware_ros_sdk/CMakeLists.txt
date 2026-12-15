@@ -93,7 +93,10 @@ include_directories(${OpenCV_INCLUDE_DIRS}
 add_library(${PROJECT_NAME}_client
   src/client/slamware_ros_sdk_client.cpp
 )
-ament_target_dependencies(${PROJECT_NAME}_client rclcpp geometry_msgs)
+# tf2_ros: the client's header includes <tf2_ros/message_filter.h>. Jazzy
+# installs tf2_ros's headers under include/tf2_ros/tf2_ros, which only the
+# target dependency puts on the include path (Humble's were found without it).
+ament_target_dependencies(${PROJECT_NAME}_client rclcpp geometry_msgs tf2_ros)
 
 add_executable(slamware_ros_sdk_server_node
   src/server/server_params.cpp
@@ -111,7 +114,8 @@ add_executable(slamware_ros_sdk_point_manager_node
   src/point_manager_node.cpp
 )
 
-ament_target_dependencies(slamware_ros_sdk_point_manager_node rclcpp geometry_msgs)
+# tf2_ros: includes the client's header too (see above).
+ament_target_dependencies(slamware_ros_sdk_point_manager_node rclcpp geometry_msgs tf2_ros)
 
 if(COMMAND rosidl_get_typesupport_target)
   rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} rosidl_typesupport_cpp)
@@ -154,8 +158,27 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 endif()
 
-install(TARGETS ${PROJECT_NAME}_client ${PROJECT_NAME}_server_node ${PROJECT_NAME}_point_manager_node
+# The client library goes to lib/, where the LD_LIBRARY_PATH of this
+# package's setup and ament_export_libraries() look for it. Under
+# lib/${PROJECT_NAME} with the executables, the installed point manager
+# found it only through the build tree's RPATH.
+install(TARGETS ${PROJECT_NAME}_client
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin
+)
+
+install(TARGETS ${PROJECT_NAME}_server_node ${PROJECT_NAME}_point_manager_node
   DESTINATION lib/${PROJECT_NAME}
+)
+
+# The node links the vendor library by absolute path, so the build-tree
+# RPATH is dropped at install time and the installed node cannot find it.
+# Installing the library into lib/ puts it on the LD_LIBRARY_PATH that
+# sourcing this package's setup adds, so no shell needs to point at the
+# source tree.
+install(FILES ${AURORA_LIB_PATH}/lib${AURORA_LIB_NAME}.so
+  DESTINATION lib
 )
 
 install(DIRECTORY include/${PROJECT_NAME}/
